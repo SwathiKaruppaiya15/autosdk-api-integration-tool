@@ -2,6 +2,7 @@
 
 from generated_sdk import APIClient
 
+
 # Your mock server is running here
 BASE_URL = "http://127.0.0.1:9000"
 
@@ -12,3 +13,5 @@ response = client.get_users()
 
 print("SDK Response:")
 print(response)
+
+

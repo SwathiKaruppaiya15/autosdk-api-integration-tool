@@ -1,4 +1,7 @@
 import re
+import zipfile
+import io
+import os
 from typing import Dict, Any, Optional, List
 
 def generate_python_sdk(api_schema: dict) -> str:
@@ -6,35 +9,53 @@ def generate_python_sdk(api_schema: dict) -> str:
     auth = api_schema.get("auth", {})
     endpoints = api_schema.get("endpoints", [])
     
+    # Determine if authentication is required
+    requires_auth = bool(auth.get("type"))
+    
     # Generate Python SDK code
     code_lines = [
         "import requests",
+        "import os",
         "from typing import Dict, Any, Optional",
         "",
         "class APIClient:",
         "    def __init__(self, base_url: str = None, api_key: str = None):",
         f"        self.base_url = base_url or '{base_url}'",
         "        self.session = requests.Session()",
-        ""
+        "        ",
+        "        # Handle authentication securely",
+        "        self.api_key = api_key or os.environ.get('GITHUB_TOKEN')",
     ]
     
-    # Add authentication setup
-    if auth.get("type") == "api_key":
-        if auth.get("location") == "header":
-            code_lines.extend([
-                "        if api_key:",
-                "            self.session.headers.update({'Authorization': f'Bearer {api_key}'})",
-                ""
-            ])
-        elif auth.get("location") == "query":
-            code_lines.extend([
-                "        self.api_key = api_key",
-                ""
-            ])
-    elif auth.get("type") == "bearer":
+    # Only add authentication validation if auth is required
+    if requires_auth:
         code_lines.extend([
-            "        if api_key:",
-            "            self.session.headers.update({'Authorization': f'Bearer {api_key}'})",
+            "        if not self.api_key:",
+            "            raise ValueError(\"API key required. Set GITHUB_TOKEN environment variable or pass api_key parameter.\")",
+        ])
+    
+    # Add requires_auth property
+    code_lines.extend([
+        "",
+        "    @property",
+        f"    def requires_auth(self) -> bool:",
+        f"        return {str(requires_auth)}",
+        "        ",
+        "    def _setup_auth(self):",
+        '        """Setup authentication headers"""',
+    ])
+    
+    # Add authentication setup only if auth is configured
+    if auth.get("type") in ["api_key", "bearer"]:
+        auth_header = "Bearer" if auth.get("type") == "bearer" else auth.get("scheme", "Bearer")
+        code_lines.extend([
+            f"        if self.api_key:",
+            f"            self.session.headers.update({{'Authorization': f'{auth_header} {{self.api_key}}'}})",
+            ""
+        ])
+    else:
+        code_lines.extend([
+            "        pass  # No authentication required",
             ""
         ])
     
@@ -47,10 +68,310 @@ def generate_python_sdk(api_schema: dict) -> str:
         method_name = generate_method_name(method, path)
         
         # Generate method code
-        method_code = generate_method_code(method_name, method, path, auth.get("location"))
+        method_code = generate_method_code(method_name, method, path, auth.get("location"), requires_auth)
         code_lines.extend(method_code)
     
+    # Add authentication setup call only if auth is required
+    if requires_auth:
+        code_lines.extend([
+            "",
+            "    def _ensure_auth(self):",
+            '        """Ensure authentication is set up before making requests"""',
+            "        if self.requires_auth and not self.api_key:",
+            "            raise ValueError(\"Authentication required. Set GITHUB_TOKEN environment variable or pass api_key parameter.\")",
+            "        self._setup_auth()",
+            ""
+        ])
+    
     return "\n".join(code_lines)
+
+def generate_sdk_package(api_schema: dict) -> bytes:
+    """Generate a complete SDK package as ZIP file"""
+    
+    # Generate the client code
+    client_code = generate_python_sdk(api_schema)
+    
+    # Generate README.md
+    readme_content = generate_readme(api_schema)
+    
+    # Generate example.py
+    example_code = generate_example(api_schema)
+    
+    # Create ZIP file in memory
+    zip_buffer = io.BytesIO()
+    
+    with zipfile.ZipFile(zip_buffer, 'w', zipfile.ZIP_DEFLATED) as zip_file:
+        # Add client.py
+        zip_file.writestr('client.py', client_code)
+        
+        # Add README.md
+        zip_file.writestr('README.md', readme_content)
+        
+        # Add example.py
+        zip_file.writestr('example.py', example_code)
+    
+    zip_buffer.seek(0)
+    return zip_buffer.getvalue()
+
+def generate_readme(api_schema: dict) -> str:
+    """Generate README.md content"""
+    base_url = api_schema.get("base_url", "https://api.example.com")
+    auth = api_schema.get("auth", {})
+    endpoints = api_schema.get("endpoints", [])
+    
+    readme_lines = [
+        "# Generated API SDK",
+        "",
+        "This SDK was automatically generated from API documentation.",
+        "",
+        "## Installation",
+        "",
+        "```bash",
+        "pip install requests",
+        "```",
+        "",
+        "## Usage",
+        "",
+        "```python",
+        "from client import APIClient",
+        "",
+        "# Initialize the client",
+    ]
+    
+    if auth.get("type") in ["bearer", "api_key"]:
+        readme_lines.extend([
+            "# Option 1: Use environment variable (recommended)",
+            "export GITHUB_TOKEN=your_api_token_here",
+            "client = APIClient(base_url='https://api.example.com')",
+            "",
+            "# Option 2: Pass API key directly (less secure)",
+            "# client = APIClient(base_url='https://api.example.com', api_key='your-api-key')",
+        ])
+    else:
+        readme_lines.extend([
+            "client = APIClient(base_url='https://api.example.com')",
+        ])
+    
+    readme_lines.extend([
+        "",
+        "# Make API calls",
+        "# Example:",
+        "# result = client.get_users()",
+        "# print(result)",
+        "```",
+        "",
+        "## Available Methods",
+        ""
+    ])
+    
+    # List available methods
+    for endpoint in endpoints:
+        method = endpoint.get("method", "GET").lower()
+        path = endpoint.get("path", "")
+        method_name = generate_method_name(method, path)
+        
+        # Extract parameters
+        path_params = re.findall(r'\{([^}]+)\}', path)
+        param_list = []
+        for param in path_params:
+            param_list.append(param)
+        
+        if param_list:
+            params_str = ", ".join(param_list)
+            readme_lines.append(f"- `client.{method_name}({params_str})`")
+        else:
+            readme_lines.append(f"- `client.{method_name}()`")
+    
+    readme_lines.extend([
+        "",
+        "## Authentication",
+        ""
+    ])
+    
+    if auth.get("type") == "bearer":
+        readme_lines.extend([
+            "This API uses Bearer token authentication. The SDK will automatically use the GITHUB_TOKEN environment variable.",
+            "",
+            "```bash",
+            "export GITHUB_TOKEN=your_bearer_token_here",
+            "```",
+            "",
+            "```python",
+            "client = APIClient()  # Will use GITHUB_TOKEN automatically",
+            "```",
+        ])
+    elif auth.get("type") == "api_key":
+        location = auth.get("location", "header")
+        if location == "header":
+            readme_lines.extend([
+                "This API uses API key authentication in headers. The SDK will automatically use the GITHUB_TOKEN environment variable.",
+                "",
+                "```bash",
+                "export GITHUB_TOKEN=your_api_key_here",
+                "```",
+                "",
+                "```python",
+                "client = APIClient()  # Will use GITHUB_TOKEN automatically",
+                "```",
+            ])
+        else:
+            readme_lines.extend([
+                "This API uses API key authentication in query parameters. The SDK will automatically use the GITHUB_TOKEN environment variable.",
+                "",
+                "```bash",
+                "export GITHUB_TOKEN=your_api_key_here",
+                "```",
+                "",
+                "```python",
+                "client = APIClient()  # Will use GITHUB_TOKEN automatically",
+                "```",
+            ])
+    else:
+        readme_lines.extend([
+            "No authentication required for this API.",
+        ])
+    
+    # Add security section
+    readme_lines.extend([
+        "",
+        "## 🔐 Security",
+        "",
+        "⚠️ **IMPORTANT**: Never hardcode API keys or tokens in your code!",
+        "",
+        "### Recommended Approach:",
+        "1. Use environment variables (preferred)",
+        "2. Pass API key as parameter (less secure)",
+        "",
+        "### Environment Variables:",
+        "```bash",
+        "# Set your API token",
+        "export GITHUB_TOKEN=your_token_here",
+        "",
+        "# Run your script",
+        "python example.py",
+        "```",
+        "",
+        "### Security Best Practices:",
+        "- Never commit API keys to version control",
+        "- Use environment variables in production",
+        "- Rotate API keys regularly",
+        "- Use different keys for different environments",
+        "",
+        "### Error Handling:",
+        "The SDK will raise a clear error if authentication is missing:",
+        "```python",
+        "ValueError: API key required. Set GITHUB_TOKEN environment variable or pass api_key parameter.",
+        "```",
+        "",
+        "## Error Handling",
+        "",
+        "The SDK will raise HTTP exceptions for failed requests. Use try-except blocks:",
+        "",
+        "```python",
+        "try:",
+        "    result = client.get_users()",
+        "    print(result)",
+        "except requests.exceptions.HTTPError as e:",
+        "    print(f'Error: {e}')",
+        "```",
+        "",
+        f"Base URL: {base_url}",
+        f"Generated endpoints: {len(endpoints)}",
+    ])
+    
+    return "\n".join(readme_lines)
+
+def generate_example(api_schema: dict) -> str:
+    """Generate example.py content"""
+    base_url = api_schema.get("base_url", "https://api.example.com")
+    auth = api_schema.get("auth", {})
+    endpoints = api_schema.get("endpoints", [])
+    
+    example_lines = [
+        "from client import APIClient",
+        "",
+        "def main():",
+        "    # Initialize the API client",
+        "    # The SDK will automatically use GITHUB_TOKEN environment variable",
+        "    # or you can pass api_key parameter explicitly",
+    ]
+    
+    if auth.get("type") in ["bearer", "api_key"]:
+        example_lines.extend([
+            "    # Option 1: Use environment variable (recommended)",
+            "    # export GITHUB_TOKEN=your_api_token_here",
+            "    # client = APIClient(base_url='https://api.example.com')",
+            "",
+            "    # Option 2: Pass API key directly (less secure)",
+            "    # client = APIClient(",
+            f"    #     base_url='{base_url}',",
+            "    #     api_key='your-api-key'",
+            "    # )",
+            "",
+            f"    client = APIClient(base_url='{base_url}')",
+        ])
+    else:
+        example_lines.extend([
+            f"    client = APIClient(base_url='{base_url}')",
+        ])
+    
+    example_lines.extend([
+        "",
+        "    try:",
+        "        # Example API calls",
+    ])
+    
+    # Add example calls for a few endpoints
+    sample_endpoints = endpoints[:3]  # Limit to first 3 endpoints
+    
+    if sample_endpoints:
+        for i, endpoint in enumerate(sample_endpoints):
+            method = endpoint.get("method", "GET").lower()
+            path = endpoint.get("path", "")
+            method_name = generate_method_name(method, path)
+            
+            # Extract parameters
+            path_params = re.findall(r'\{([^}]+)\}', path)
+            
+            if path_params:
+                # Create example parameter values
+                param_values = []
+                for param in path_params:
+                    if 'id' in param.lower():
+                        param_values.append(f"'123'")
+                    elif 'user' in param.lower():
+                        param_values.append(f"'username'")
+                    elif 'repo' in param.lower():
+                        param_values.append(f"'repository-name'")
+                    else:
+                        param_values.append(f"'example-{param}'")
+                
+                params_str = ", ".join(param_values)
+                example_lines.append(f"        # {method.upper()} {path}")
+                example_lines.append(f"        result{i+1} = client.{method_name}({params_str})")
+            else:
+                example_lines.append(f"        # {method.upper()} {path}")
+                example_lines.append(f"        result{i+1} = client.{method_name}()")
+            
+            example_lines.append(f"        print(f'Result {i+1}: {{result{i+1}}}')")
+            example_lines.append("")
+    else:
+        # Add fallback content when no endpoints are found
+        example_lines.extend([
+            "        # No endpoints found in schema",
+            "        print('No endpoints found in schema')",
+            ""
+        ])
+    
+    example_lines.extend([
+        "    except Exception as e:",
+        "        print(f'Error occurred: {e}')",
+        "",
+        "if __name__ == '__main__':",
+        "    main()",
+    ])
+    
+    return "\n".join(example_lines)
 
 def generate_method_name(method: str, path: str) -> str:
     # Remove leading slash and split path
@@ -59,19 +380,19 @@ def generate_method_name(method: str, path: str) -> str:
     # Filter out parameter placeholders and empty parts
     clean_parts = [part for part in path_parts if part and not part.startswith("{")]
     
-    # Generate method name
+    # Generate method name with lowercase HTTP method
     if clean_parts:
-        name_parts = [method]
+        name_parts = [method.lower()]  # Use lowercase method
         for part in clean_parts[:2]:  # Limit to first 2 parts
             words = re.split(r'[-_]', part)
             name_parts.extend(words)
         method_name = "_".join(name_parts)
     else:
-        method_name = f"{method}_endpoint"
+        method_name = f"{method.lower()}_endpoint"  # Use lowercase method
     
     return method_name
 
-def generate_method_code(method_name: str, method: str, path: str, auth_location: str = None) -> List[str]:
+def generate_method_code(method_name: str, method: str, path: str, auth_location: str = None, requires_auth: bool = False) -> List[str]:
     # Generate method signature
     params = []
     
@@ -96,7 +417,7 @@ def generate_method_code(method_name: str, method: str, path: str, auth_location
     
     # Add path parameter substitution
     for param in path_params:
-        method_code.append(f"        url = url.replace('{{{param}}}', {param})")
+        method_code.append(f"        url = url.replace('{param}', {param})")
     
     # Add query parameters
     if auth_location == "query":
@@ -109,6 +430,10 @@ def generate_method_code(method_name: str, method: str, path: str, auth_location
     elif params:
         method_code.append("        if params is None:")
         method_code.append("            params = {}")
+    
+    # Add authentication check before request only if auth is required
+    if requires_auth:
+        method_code.append("        self._ensure_auth()")
     
     # Add request call based on method
     if method == "get":

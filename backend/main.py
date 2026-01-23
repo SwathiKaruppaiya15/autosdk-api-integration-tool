@@ -3,6 +3,9 @@ from routes.ingest import router as ingest_router
 from routes.extract import router as extract_router
 from routes.validate import router as validate_router
 from routes.generate import router as generate_router
+from routes.download import router as download_router
+from routes.mock import router as mock_router
+from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI()
 
@@ -10,7 +13,19 @@ app.include_router(ingest_router)
 app.include_router(extract_router)
 app.include_router(validate_router)
 app.include_router(generate_router)
+app.include_router(download_router)
+app.include_router(mock_router)
 
 @app.get("/health")
 async def health():
     return {"status": "ok"}
+
+
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)

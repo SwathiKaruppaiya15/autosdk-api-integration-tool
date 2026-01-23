@@ -21,3 +21,8 @@ def scrape_api_docs(url: str) -> str:
             text_parts.append(f"{element.get_text().strip()}\n")
     
     return ''.join(text_parts).strip()
+
+def scrape_url(url: str) -> str:
+    res = requests.get(url)
+    soup = BeautifulSoup(res.text, "html.parser")
+    return soup.get_text()

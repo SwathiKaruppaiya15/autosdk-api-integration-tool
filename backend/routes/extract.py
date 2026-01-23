@@ -6,8 +6,7 @@ from services.extractor import extract_api_schema
 router = APIRouter()
 
 class CleanTextRequest(BaseModel):
-    clean_text: str | None = None
-    cleaned_text: str | None = None
+    clean_text: str 
 
 @router.post("/extract")
 async def extract(request: CleanTextRequest):

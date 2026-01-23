@@ -5,5 +5,6 @@ router = APIRouter()
 
 @router.post("/validate")
 async def validate(api_schema: dict):
-    result = validate_api_schema(api_schema)
-    return result
+    if "additionalProp1" in api_schema:
+        api_schema = api_schema["additionalProp1"]
+    return validate_api_schema(api_schema)
