@@ -61,7 +61,7 @@ def demo_secure_sdk():
         
         print("\n5. Usage Instructions:")
         print("   # Set environment variable:")
-        print("   export GITHUB_TOKEN=ghp_your_token_here")
+        print("   export GITHUB_TOKEN=<YOUR_GITHUB_TOKEN_HERE>")
         print("   ")
         print("   # Run the example:")
         print("   python example.py")
