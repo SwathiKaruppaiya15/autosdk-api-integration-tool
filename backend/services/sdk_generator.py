@@ -85,30 +85,135 @@ def generate_python_sdk(api_schema: dict) -> str:
     
     return "\n".join(code_lines)
 
-def generate_sdk_package(api_schema: dict) -> bytes:
+def generate_javascript_sdk(api_schema: dict) -> str:
+    base_url = api_schema.get("base_url", "https://api.example.com")
+    auth = api_schema.get("auth", {})
+    endpoints = api_schema.get("endpoints", [])
+    
+    # Determine if authentication is required
+    requires_auth = bool(auth.get("type"))
+    
+    # Generate JavaScript SDK code
+    code_lines = [
+        "class APIClient {",
+        "  constructor(baseUrl = null, apiKey = null) {",
+        f"    this.baseUrl = baseUrl || '{base_url}';",
+        "    this.apiKey = apiKey || (typeof process !== 'undefined' ? process.env.GITHUB_TOKEN : null);",
+        "    this.defaultHeaders = {",
+        "      'Content-Type': 'application/json',",
+        "    };",
+        "  }",
+        ""
+    ]
+    
+    # Add authentication setup only if auth is required
+    if requires_auth:
+        code_lines.extend([
+            "  _ensureAuth() {",
+            "    if (!this.apiKey) {",
+            "      throw new Error('API key required. Set GITHUB_TOKEN environment variable or pass apiKey parameter.');",
+            "    }",
+            "  }",
+            ""
+        ])
+    
+    # Add authentication method
+    if auth.get("type") in ["api_key", "bearer"]:
+        auth_header = "Bearer" if auth.get("type") == "bearer" else auth.get("scheme", "Bearer")
+        code_lines.extend([
+            "  _getAuthHeaders() {",
+            "    const headers = { ...this.defaultHeaders };",
+            "    if (this.apiKey) {",
+            f"      headers['Authorization'] = '{auth_header} ${{this.apiKey}}';",
+            "    }",
+            "    return headers;",
+            "  }",
+            ""
+        ])
+    else:
+        code_lines.extend([
+            "  _getAuthHeaders() {",
+            "    return this.defaultHeaders;",
+            "  }",
+            ""
+        ])
+    
+    # Generate one method per endpoint
+    for endpoint in endpoints:
+        method = endpoint.get("method", "GET").lower()
+        path = endpoint.get("path", "")
+        
+        # Generate method name like getUsers, postRepos
+        method_name = generate_js_method_name(method, path)
+        
+        # Generate method code
+        method_code = generate_js_method_code(method_name, method, path, requires_auth)
+        code_lines.extend(method_code)
+    
+    code_lines.extend([
+        "}",
+        "",
+        "// Export for both Node.js and browser",
+        "if (typeof module !== 'undefined' && module.exports) {",
+        "  module.exports = APIClient;",
+        "} else if (typeof window !== 'undefined') {",
+        "  window.APIClient = APIClient;",
+        "}"
+    ])
+    
+    return "\n".join(code_lines)
+
+def generate_sdk_package(api_schema: dict, language: str = "python") -> bytes:
     """Generate a complete SDK package as ZIP file"""
     
-    # Generate the client code
-    client_code = generate_python_sdk(api_schema)
-    
-    # Generate README.md
-    readme_content = generate_readme(api_schema)
-    
-    # Generate example.py
-    example_code = generate_example(api_schema)
-    
-    # Create ZIP file in memory
-    zip_buffer = io.BytesIO()
-    
-    with zipfile.ZipFile(zip_buffer, 'w', zipfile.ZIP_DEFLATED) as zip_file:
-        # Add client.py
-        zip_file.writestr('client.py', client_code)
+    if language == "javascript":
+        # Generate the client code
+        client_code = generate_javascript_sdk(api_schema)
         
-        # Add README.md
-        zip_file.writestr('README.md', readme_content)
+        # Generate README.md
+        readme_content = generate_js_readme(api_schema)
         
-        # Add example.py
-        zip_file.writestr('example.py', example_code)
+        # Generate example.js
+        example_code = generate_js_example(api_schema)
+        
+        # Create ZIP file in memory
+        zip_buffer = io.BytesIO()
+        
+        with zipfile.ZipFile(zip_buffer, 'w', zipfile.ZIP_DEFLATED) as zip_file:
+            # Add client.js
+            zip_file.writestr('client.js', client_code)
+            
+            # Add README.md
+            zip_file.writestr('README.md', readme_content)
+            
+            # Add example.js
+            zip_file.writestr('example.js', example_code)
+            
+            # Add package.json
+            package_json = generate_package_json(api_schema)
+            zip_file.writestr('package.json', package_json)
+    else:
+        # Generate the client code
+        client_code = generate_python_sdk(api_schema)
+        
+        # Generate README.md
+        readme_content = generate_readme(api_schema)
+        
+        # Generate example.py
+        example_code = generate_example(api_schema)
+        
+        # Create ZIP file in memory
+        zip_buffer = io.BytesIO()
+        
+        with zipfile.ZipFile(zip_buffer, 'w', zipfile.ZIP_DEFLATED) as zip_file:
+            # Add client.py
+            zip_file.writestr('client.py', client_code)
+            
+            # Add README.md
+            zip_file.writestr('README.md', readme_content)
+            
+            # Add example.py
+            zip_file.writestr('example.py', example_code)
     
     zip_buffer.seek(0)
     return zip_buffer.getvalue()
@@ -457,3 +562,245 @@ def generate_method_code(method_name: str, method: str, path: str, auth_location
     ])
     
     return method_code
+
+def generate_js_method_name(method: str, path: str) -> str:
+    """Generate JavaScript method name from HTTP method and path"""
+    # Remove path parameters and convert to camelCase
+    clean_path = re.sub(r'\{[^}]+\}', '', path)
+    clean_path = clean_path.strip('/').replace('/', '_')
+    
+    if not clean_path:
+        return method
+    
+    # Convert to camelCase
+    parts = clean_path.split('_')
+    method_name = method + parts[0]
+    for part in parts[1:]:
+        method_name += part.capitalize()
+    
+    return method_name
+
+def generate_js_method_code(method_name: str, method: str, path: str, requires_auth: bool) -> list:
+    """Generate JavaScript method code for an endpoint"""
+    # Extract path parameters
+    path_params = re.findall(r'\{([^}]+)\}', path)
+    
+    method_code = [
+        f"  async {method_name}(",
+    ]
+    
+    # Add parameters
+    if path_params:
+        for param in path_params:
+            method_code.append(f"    {param},")
+        method_code.append("    data = null) {")
+    else:
+        method_code.append("    data = null) {")
+    
+    # Add authentication check
+    if requires_auth:
+        method_code.extend([
+            "    this._ensureAuth();",
+            ""
+        ])
+    
+    # Build URL
+    if path_params:
+        url_parts = []
+        remaining_path = path
+        for param in path_params:
+            # Create the JavaScript template string using concatenation to avoid brace conflicts
+            js_template = "    const url = `" + remaining_path.replace(f'{{{param}}}', f'${{{param}}}') + "`;"
+            url_parts.append(js_template)
+            remaining_path = remaining_path.replace(f'{{{param}}}', f'${{param}}')
+        method_code.extend(url_parts)
+    else:
+        method_code.append(f"    const url = `{path}`;")
+    
+    # Add request code
+    method_code.extend([
+        "",
+        "    const headers = this._getAuthHeaders();",
+        "",
+        "    const options = {",
+        f"      method: '{method.upper()}',",
+        "      headers,",
+    ])
+    
+    if method in ['post', 'put', 'patch']:
+        method_code.extend([
+            "      body: data ? JSON.stringify(data) : undefined,",
+        ])
+    
+    method_code.extend([
+        "    };",
+        "",
+        "    const response = await fetch(`${this.baseUrl}${url}`, options);",
+        "    if (!response.ok) {",
+        "      throw new Error(`HTTP error! status: ${response.status}`);",
+        "    }",
+        "    return response.json();",
+        "  }",
+        ""
+    ])
+    
+    return method_code
+
+def generate_js_readme(api_schema: dict) -> str:
+    """Generate JavaScript README.md content"""
+    base_url = api_schema.get("base_url", "https://api.example.com")
+    auth = api_schema.get("auth", {})
+    endpoints = api_schema.get("endpoints", [])
+    
+    readme_lines = [
+        "# Generated JavaScript API SDK",
+        "",
+        "This SDK was automatically generated from API documentation.",
+        "",
+        "## Installation",
+        "",
+        "```bash",
+        "npm install node-fetch",  # For Node.js environments
+        "```",
+        "",
+        "## Usage",
+        "",
+        "```javascript",
+        "const APIClient = require('./client');",
+        "",
+        "// Initialize the client",
+    ]
+    
+    if auth.get("type") in ["bearer", "api_key"]:
+        readme_lines.extend([
+            "// Option 1: Use environment variable (recommended)",
+            "// process.env.GITHUB_TOKEN = 'your_api_token_here';",
+            "// const client = new APIClient('https://api.example.com');",
+            "",
+            "// Option 2: Pass API key directly (less secure)",
+            "// const client = new APIClient('https://api.example.com', 'your-api-key');",
+        ])
+    else:
+        readme_lines.extend([
+            "// const client = new APIClient('https://api.example.com');",
+        ])
+    
+    readme_lines.extend([
+        "",
+        "// Make API calls",
+        "// client.getUsers().then(data => console.log(data));",
+        "```",
+        "",
+        "## Methods",
+        ""
+    ])
+    
+    # List available methods
+    for endpoint in endpoints:
+        method = endpoint.get("method", "GET").lower()
+        path = endpoint.get("path", "")
+        method_name = generate_js_method_name(method, path)
+        readme_lines.append(f"- `{method_name}()` - {method.upper()} {path}")
+    
+    return "\n".join(readme_lines)
+
+def generate_js_example(api_schema: dict) -> str:
+    """Generate JavaScript example usage"""
+    base_url = api_schema.get("base_url", "https://api.example.com")
+    auth = api_schema.get("auth", {})
+    endpoints = api_schema.get("endpoints", [])
+    
+    example_lines = [
+        "const APIClient = require('./client');",
+        "",
+        "// Initialize the client",
+    ]
+    
+    if auth.get("type") in ["bearer", "api_key"]:
+        example_lines.extend([
+            "// Option 1: Use environment variable (recommended)",
+            "// process.env.GITHUB_TOKEN = 'your_api_token_here';",
+            f"const client = new APIClient('{base_url}');",
+            "",
+            "// Option 2: Pass API key directly (less secure)",
+            "// const client = new APIClient(",
+            f"//   '{base_url}',",
+            "//   'your-api-key'",
+            "// );",
+        ])
+    else:
+        example_lines.extend([
+            f"const client = new APIClient('{base_url}');",
+        ])
+    
+    example_lines.extend([
+        "",
+        "async function example() {",
+        "  try {",
+        "    // Example API calls",
+    ])
+    
+    # Add example calls for a few endpoints
+    sample_endpoints = endpoints[:3]
+    
+    if sample_endpoints:
+        for i, endpoint in enumerate(sample_endpoints):
+            method = endpoint.get("method", "GET").lower()
+            path = endpoint.get("path", "")
+            method_name = generate_js_method_name(method, path)
+            
+            # Extract parameters
+            path_params = re.findall(r'\{([^}]+)\}', path)
+            
+            if path_params:
+                param_values = []
+                for param in path_params:
+                    if 'id' in param.lower():
+                        param_values.append("'123'")
+                    elif 'user' in param.lower():
+                        param_values.append("'username'")
+                    else:
+                        param_values.append("'example'")
+                
+                param_str = ', '.join(param_values)
+                example_lines.append(f"    const result{i+1} = await client.{method_name}({param_str});")
+            else:
+                example_lines.append(f"    const result{i+1} = await client.{method_name}();")
+            
+            example_lines.append(f"    console.log('Result {i+1}:', result{i+1});")
+    else:
+        example_lines.append("    // No endpoints found in schema")
+    
+    example_lines.extend([
+        "  } catch (error) {",
+        "    console.error('API Error:', error);",
+        "  }",
+        "}",
+        "",
+        "example();",
+    ])
+    
+    return "\n".join(example_lines)
+
+def generate_package_json(api_schema: dict) -> str:
+    """Generate package.json for JavaScript SDK"""
+    base_url = api_schema.get("base_url", "https://api.example.com")
+    
+    package_data = {
+        "name": "generated-api-sdk",
+        "version": "1.0.0",
+        "description": "Generated API SDK",
+        "main": "client.js",
+        "scripts": {
+            "test": "node example.js"
+        },
+        "dependencies": {
+            "node-fetch": "^2.6.0"
+        },
+        "keywords": ["api", "sdk", "generated"],
+        "author": "",
+        "license": "MIT"
+    }
+    
+    import json
+    return json.dumps(package_data, indent=2)
