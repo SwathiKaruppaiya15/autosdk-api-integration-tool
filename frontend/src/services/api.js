@@ -1,4 +1,4 @@
-const API_BASE_URL = 'http://127.0.0.1:8000';
+const API_BASE_URL = 'https://autosdk-backend.onrender.com';
 
 export const apiService = {
   async ingest(url) {
@@ -379,3 +379,4 @@ export const apiService = {
     return response.json();
   }
 };
+
