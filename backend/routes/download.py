@@ -4,16 +4,16 @@ from services.sdk_generator import generate_sdk_package
 
 router = APIRouter()
 
-class DownloadRequest(BaseModel):
+
+class SDKDownloadRequest(BaseModel):
     api_schema: dict
     language: str = "python"
 
+
 @router.post("/download-sdk")
-async def download_sdk(request: DownloadRequest):
-    """Generate and download complete SDK package as ZIP file"""
+async def download_sdk(request: SDKDownloadRequest):
     try:
         zip_data = generate_sdk_package(request.api_schema, request.language.lower())
-        
         filename = f"sdk_{request.language}_package.zip"
         
         return Response(
