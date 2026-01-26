@@ -1,23 +1,18 @@
 import React, { useState } from 'react';
 import './App.css';
 import { apiService } from './services/api';
-import { copyToClipboard, downloadFile, formatError } from './utils/helpers';
+import { downloadFile } from './utils/helpers';
 
 function App() {
   const [url, setUrl] = useState('');
   const [language, setLanguage] = useState('python');
   const [loading, setLoading] = useState(false);
-  const [generatedCode, setGeneratedCode] = useState('');
-  const [lastSchema, setLastSchema] = useState(null);
-  const [lastGenerationId, setLastGenerationId] = useState(null);
   const [error, setError] = useState('');
   const [currentStep, setCurrentStep] = useState('idle');
-  const [copySuccess, setCopySuccess] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [history, setHistory] = useState([]);
   const [showTester, setShowTester] = useState(false);
   const [testResults, setTestResults] = useState(null);
-  const [confidenceThreshold, setConfidenceThreshold] = useState(0.5);
 
   React.useEffect(() => {
     fetch('https://autosdk-backend.onrender.com/history')
@@ -26,11 +21,7 @@ function App() {
 
   const resetState = () => {
     setError('');
-    setGeneratedCode('');
-    setLastSchema(null);
-    setLastGenerationId(null);
     setCurrentStep('idle');
-    setCopySuccess(false);
     setTestResults(null);
   };
 
@@ -56,18 +47,12 @@ function App() {
     return labels[step] || 'Processing...';
   };
 
-  const getConfidenceClass = (score) => {
-    if (score >= 0.7) return 'high-confidence';
-    if (score >= 0.4) return 'medium-confidence';
-    return 'low-confidence';
-  };
-
   const loadHistory = async () => {
     try {
       const historyData = await apiService.getHistory();
       setHistory(historyData);
     } catch (err) {
-      setError(err.detail || err.message || JSON.stringify(err));
+      setError(err.message || err.detail || JSON.stringify(err));
     }
   };
 
@@ -77,45 +62,22 @@ function App() {
       resetState();
       setCurrentStep('generating');
       
-      let generateData;
+      let sdkBlob;
       if (generation.url) {
         // Use URL-based regeneration
-        generateData = await apiService.generateSdk(generation.url);
+        sdkBlob = await apiService.generateSdk(generation.url);
       } else {
         // For history items without URL, we can't regenerate without the original file
         throw new Error('Cannot regenerate: original URL not available');
       }
       
-      setGeneratedCode(generateData.code || '');
-      setLastSchema(null); // No schema available from backend
-      setLastGenerationId(generateData.id);
-      setLanguage(generateData.language || generation.language);
+      // Download the SDK as a zip file
+      downloadFile(sdkBlob, 'sdk.zip');
       setCurrentStep('completed');
       
-      // Reload history to get latest
-      loadHistory();
-      
     } catch (err) {
-      setError(err.detail || err.message || JSON.stringify(err));
+      setError(err.message || err.detail || JSON.stringify(err));
       setCurrentStep('idle');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const testAPI = async () => {
-    if (!lastSchema) {
-      setError('Please generate an SDK first before testing');
-      return;
-    }
-
-    try {
-      setLoading(true);
-      const results = await apiService.testSchema(lastSchema);
-      setTestResults(results);
-      setShowTester(true);
-    } catch (err) {
-      setError(err.detail || err.message || JSON.stringify(err));
     } finally {
       setLoading(false);
     }
@@ -133,51 +95,17 @@ function App() {
     try {
       // Use URL-based generation only
       setCurrentStep('generating');
-      const generateData = await apiService.generateSdk(url.trim());
+      const sdkBlob = await apiService.generateSdk(url.trim());
       
-      setGeneratedCode(generateData.code || '');
-      setLastSchema(null); // No schema available from backend
-      setLastGenerationId(generateData.id);
-      setLanguage(generateData.language || language);
+      // Download the SDK as a zip file
+      downloadFile(sdkBlob, 'sdk.zip');
       setCurrentStep('completed');
       
-      // Reload history
-      loadHistory();
-
     } catch (err) {
-      setError(err.detail || err.message || JSON.stringify(err));
+      setError(err.message || err.detail || JSON.stringify(err));
       setCurrentStep('idle');
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleCopyCode = async () => {
-    try {
-      await copyToClipboard(generatedCode);
-      setCopySuccess(true);
-      setTimeout(() => setCopySuccess(false), 2000);
-    } catch (err) {
-      setError('Failed to copy code to clipboard');
-    }
-  };
-
-  const downloadSDK = async () => {
-    if (!lastSchema && !lastGenerationId) {
-      setError('Please generate an SDK first before downloading');
-      return;
-    }
-
-    try {
-      if (lastSchema) {
-        // Use stored schema for download
-        const blob = await apiService.downloadSdk(lastSchema, language);
-        downloadFile(blob, `sdk_${language}_package.zip`);
-      } else {
-        setError('Schema not available for download. Please regenerate the SDK.');
-      }
-    } catch (err) {
-      setError(err.detail || err.message || JSON.stringify(err));
     }
   };
 
@@ -202,15 +130,6 @@ function App() {
             >
               {showHistory ? 'Hide History' : 'Show History'}
             </button>
-            {lastSchema && (
-              <button 
-                onClick={testAPI}
-                disabled={loading}
-                className="btn btn-secondary"
-              >
-                Test API
-              </button>
-            )}
           </div>
         </header>
 
@@ -296,117 +215,6 @@ function App() {
               </div>
             </div>
           )}
-
-          {lastSchema && lastSchema.endpoints && (
-            <div className="confidence-section">
-              <div className="card-header">
-                <h3 className="card-title">Endpoint Confidence Scores</h3>
-                <div className="confidence-controls">
-                  <label>
-                    Threshold: {confidenceThreshold}
-                    <input
-                      type="range"
-                      min="0"
-                      max="1"
-                      step="0.1"
-                      value={confidenceThreshold}
-                      onChange={(e) => setConfidenceThreshold(parseFloat(e.target.value))}
-                      className="threshold-slider"
-                    />
-                  </label>
-                  <button
-                    onClick={() => {
-                      const filteredEndpoints = lastSchema.endpoints.filter(
-                        endpoint => endpoint.confidence_score >= confidenceThreshold
-                      );
-                      if (filteredEndpoints.length === 0) {
-                        setError('No endpoints meet the confidence threshold');
-                        return;
-                      }
-                      const filteredSchema = {
-                        ...lastSchema,
-                        endpoints: filteredEndpoints
-                      };
-                      regenerateSDK({
-                        api_schema: filteredSchema,
-                        language: language,
-                        url: url
-                      });
-                    }}
-                    disabled={loading}
-                    className="btn btn-secondary"
-                  >
-                    Generate with Filtered Endpoints
-                  </button>
-                </div>
-              </div>
-              <div className="confidence-list">
-                {lastSchema.endpoints.map((endpoint, index) => (
-                  <div key={index} className="confidence-item">
-                    <div className="confidence-info">
-                      <span className="endpoint-method">{endpoint.method}</span>
-                      <span className="endpoint-path">{endpoint.path}</span>
-                    </div>
-                    <div className="confidence-score">
-                      <div className="score-bar">
-                        <div 
-                          className={`score-fill ${getConfidenceClass(endpoint.confidence_score)}`}
-                          style={{ width: `${endpoint.confidence_score * 100}%` }}
-                        ></div>
-                      </div>
-                      <span className="score-text">{endpoint.confidence_score}</span>
-                      {endpoint.confidence_score < confidenceThreshold && (
-                        <span className="filtered-indicator">Will be filtered</span>
-                      )}
-                    </div>
-                    {endpoint.confidence_reason && (
-                      <div className="confidence-reason">
-                        {endpoint.confidence_reason}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {generatedCode && (
-            <div className="results">
-              {lastGenerationId && (
-                <p className="generation-id">
-                  Generation ID: {lastGenerationId}
-                </p>
-              )}
-              <div className="result-header">
-                <div className="result-title">Generated {language.charAt(0).toUpperCase() + language.slice(1)} SDK</div>
-                <div className="result-actions">
-                  <button
-                    onClick={handleCopyCode}
-                    className={`btn btn-secondary ${copySuccess ? 'copied' : ''}`}
-                  >
-                    {copySuccess ? 'Copied!' : 'Copy Code'}
-                  </button>
-                  <button
-                    onClick={downloadSDK}
-                    disabled={loading || !lastSchema}
-                    className="btn btn-secondary"
-                  >
-                    Download Package
-                  </button>
-                </div>
-              </div>
-              
-              <div className="code-block">
-                <button
-                  onClick={handleCopyCode}
-                  className={`copy-btn ${copySuccess ? 'copied' : ''}`}
-                >
-                  {copySuccess ? 'Copied!' : 'Copy'}
-                </button>
-                <pre>{generatedCode}</pre>
-              </div>
-            </div>
-          )}
         </main>
 
         {showHistory && (
@@ -447,7 +255,7 @@ function App() {
                             await apiService.deleteGeneration(generation.id);
                             loadHistory();
                           } catch (err) {
-                            setError(formatError(err));
+                            setError(err.message || err.detail || JSON.stringify(err));
                           }
                         }}
                         disabled={loading}
@@ -495,7 +303,7 @@ function App() {
                       </div>
                     ) : (
                       <div className="error-data">
-                        <p>{formatError(endpoint.result.error)}</p>
+                        <p>{endpoint.result.error.message || endpoint.result.error.detail || JSON.stringify(endpoint.result.error)}</p>
                       </div>
                     )}
                   </div>
