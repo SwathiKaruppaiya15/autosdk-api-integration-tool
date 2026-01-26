@@ -98,27 +98,28 @@ export const apiService = {
       handleNetworkError(error);
     }
   },
-
   async generateSdk(url) {
-    try {
-      // URL-based generation only
-      const response = await fetch(`${API_BASE_URL}/generate-sdk`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ url }),
-      });
+  try {
+    const response = await fetch(`${API_BASE_URL}/generate-sdk`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ url }),
+    });
 
-      if (!response.ok) {
-        await handleApiError(response);
-      }
+    if (!response.ok) {
+      await handleApiError(response);
+    }
 
-      return handleResponse(response);
+    // THIS IS THE FIX
+    return await response.blob();
+
     } catch (error) {
       handleNetworkError(error);
     }
   },
+
 
   async downloadSdk(schema, language = 'python') {
     try {
