@@ -9,7 +9,6 @@ export const API_ENDPOINTS = {
   VALIDATE: "/validate",
   DOWNLOAD_SDK: "/download-sdk",
   HISTORY: "/history",
-  UPLOAD_OPENAPI: "/upload-openapi",
   TEST_ENDPOINT: "/test-endpoint",
   TEST_SCHEMA: "/test-schema",
 };

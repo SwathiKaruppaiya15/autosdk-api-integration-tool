@@ -18,7 +18,6 @@ function App() {
   const [showTester, setShowTester] = useState(false);
   const [testResults, setTestResults] = useState(null);
   const [confidenceThreshold, setConfidenceThreshold] = useState(0.5);
-  const [openapiFile, setOpenapiFile] = useState(null);
 
   React.useEffect(() => {
     fetch('https://autosdk-backend.onrender.com/history')
@@ -84,11 +83,11 @@ function App() {
         generateData = await apiService.generateSdk(generation.url);
       } else {
         // For history items without URL, we can't regenerate without the original file
-        throw new Error('Cannot regenerate: original file not available');
+        throw new Error('Cannot regenerate: original URL not available');
       }
       
       setGeneratedCode(generateData.code || '');
-      setLastSchema(generateData.schema || null);
+      setLastSchema(null); // No schema available from backend
       setLastGenerationId(generateData.id);
       setLanguage(generateData.language || generation.language);
       setCurrentStep('completed');
@@ -123,8 +122,8 @@ function App() {
   };
 
   const generateSDK = async () => {
-    if (!url.trim() && !openapiFile) {
-      setError('Please enter a valid API documentation URL or upload OpenAPI file');
+    if (!url.trim()) {
+      setError('Please enter a valid API documentation URL');
       return;
     }
 
@@ -132,28 +131,15 @@ function App() {
     resetState();
 
     try {
-      if (openapiFile) {
-        // Use OpenAPI file upload with FormData
-        setCurrentStep('extracting');
-        const generateData = await apiService.generateSdk(null, openapiFile);
-        
-        setGeneratedCode(generateData.code || '');
-        setLastSchema(generateData.schema || null); // Store schema if returned
-        setLastGenerationId(generateData.id);
-        setLanguage(generateData.language || language);
-        setCurrentStep('completed');
-        
-      } else {
-        // Use URL-based generation
-        setCurrentStep('generating');
-        const generateData = await apiService.generateSdk(url.trim());
-        
-        setGeneratedCode(generateData.code || '');
-        setLastSchema(generateData.schema || null); // Store schema if returned
-        setLastGenerationId(generateData.id);
-        setLanguage(generateData.language || language);
-        setCurrentStep('completed');
-      }
+      // Use URL-based generation only
+      setCurrentStep('generating');
+      const generateData = await apiService.generateSdk(url.trim());
+      
+      setGeneratedCode(generateData.code || '');
+      setLastSchema(null); // No schema available from backend
+      setLastGenerationId(generateData.id);
+      setLanguage(generateData.language || language);
+      setCurrentStep('completed');
       
       // Reload history
       loadHistory();
@@ -260,7 +246,7 @@ function App() {
                 />
                 <button
                   onClick={generateSDK}
-                  disabled={loading || (!url.trim() && !openapiFile)}
+                  disabled={loading || !url.trim()}
                   className="btn btn-primary"
                 >
                   {loading ? (
@@ -272,24 +258,6 @@ function App() {
                     'Generate SDK'
                   )}
                 </button>
-              </div>
-            </div>
-
-            <div className="input-method">
-              <h3>OpenAPI Upload</h3>
-              <div className="file-upload">
-                <input
-                  type="file"
-                  accept=".json,.yaml,.yml"
-                  onChange={(e) => setOpenapiFile(e.target.files[0])}
-                  disabled={loading}
-                  className="file-input"
-                />
-                {openapiFile && (
-                  <div className="file-selected">
-                    Selected: {openapiFile.name}
-                  </div>
-                )}
               </div>
             </div>
           </div>

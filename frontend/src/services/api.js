@@ -99,43 +99,22 @@ export const apiService = {
     }
   },
 
-  async generateSdk(url = null, file = null) {
+  async generateSdk(url) {
     try {
-      // If file is provided, use FormData for file upload
-      if (file) {
-        const formData = new FormData();
-        formData.append('file', file);
-        
-        const response = await fetch(`${API_BASE_URL}/generate-sdk`, {
-          method: 'POST',
-          body: formData,
-        });
+      // URL-based generation only
+      const response = await fetch(`${API_BASE_URL}/generate-sdk`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ url }),
+      });
 
-        if (!response.ok) {
-          await handleApiError(response);
-        }
-
-        return handleResponse(response);
+      if (!response.ok) {
+        await handleApiError(response);
       }
-      
-      // If URL is provided, send only URL for URL-based generation
-      if (url) {
-        const response = await fetch(`${API_BASE_URL}/generate-sdk`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ url }),
-        });
 
-        if (!response.ok) {
-          await handleApiError(response);
-        }
-
-        return handleResponse(response);
-      }
-      
-      throw new Error('Either URL or file must be provided');
+      return handleResponse(response);
     } catch (error) {
       handleNetworkError(error);
     }
@@ -198,26 +177,6 @@ export const apiService = {
         method: 'DELETE',
       });
       
-      if (!response.ok) {
-        await handleApiError(response);
-      }
-
-      return handleResponse(response);
-    } catch (error) {
-      handleNetworkError(error);
-    }
-  },
-
-  async uploadOpenAPI(file) {
-    try {
-      const formData = new FormData();
-      formData.append('file', file);
-
-      const response = await fetch(`${API_BASE_URL}/upload-openapi`, {
-        method: 'POST',
-        body: formData,
-      });
-
       if (!response.ok) {
         await handleApiError(response);
       }
