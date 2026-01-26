@@ -12,12 +12,6 @@ from routes.tester import router as tester_router
 
 app = FastAPI()
 
-from fastapi.middleware.cors import CORSMiddleware
-
-from fastapi.middleware.cors import CORSMiddleware
-
-app = FastAPI()
-
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -25,10 +19,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-
-
-
 
 app.include_router(ingest_router)
 app.include_router(extract_router)
