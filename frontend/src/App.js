@@ -13,6 +13,7 @@ function App() {
   const [history, setHistory] = useState([]);
   const [showTester, setShowTester] = useState(false);
   const [testResults, setTestResults] = useState(null);
+  const [urlError, setUrlError] = useState('');
 
   React.useEffect(() => {
     fetch('https://autosdk-backend.onrender.com/history')
@@ -52,7 +53,7 @@ function App() {
       const historyData = await apiService.getHistory();
       setHistory(historyData);
     } catch (err) {
-      setError(err.message || err.detail || JSON.stringify(err));
+      setError(err.message || err.detail?.[0]?.msg || JSON.stringify(err));
     }
   };
 
@@ -64,6 +65,10 @@ function App() {
       
       let sdkBlob;
       if (generation.url) {
+        // Validate the URL before using it
+        if (!isValidUrl(generation.url)) {
+          throw new Error('Invalid URL in history item');
+        }
         // Use URL-based regeneration
         sdkBlob = await apiService.generateSdk(generation.url);
       } else {
@@ -76,16 +81,48 @@ function App() {
       setCurrentStep('completed');
       
     } catch (err) {
-      setError(err.message || err.detail || JSON.stringify(err));
+      setError(err.message || err.detail?.[0]?.msg || JSON.stringify(err));
       setCurrentStep('idle');
     } finally {
       setLoading(false);
     }
   };
 
+  const isValidUrl = (urlString) => {
+    try {
+      const url = new URL(urlString);
+      return url.protocol === 'http:' || url.protocol === 'https:';
+    } catch {
+      return false;
+    }
+  };
+
+  const handleUrlChange = (value) => {
+    setUrl(value);
+    const trimmedValue = value.trim();
+    
+    if (!trimmedValue) {
+      setUrlError('');
+      return;
+    }
+    
+    if (!isValidUrl(trimmedValue)) {
+      setUrlError('Please enter a valid URL (e.g., https://api.example.com/docs)');
+    } else {
+      setUrlError('');
+    }
+  };
+
   const generateSDK = async () => {
-    if (!url.trim()) {
+    const trimmedUrl = url.trim();
+    
+    if (!trimmedUrl) {
       setError('Please enter a valid API documentation URL');
+      return;
+    }
+    
+    if (!isValidUrl(trimmedUrl)) {
+      setError('Please enter a valid URL (e.g., https://api.example.com/docs)');
       return;
     }
 
@@ -95,14 +132,14 @@ function App() {
     try {
       // Use URL-based generation only
       setCurrentStep('generating');
-      const sdkBlob = await apiService.generateSdk(url.trim());
+      const sdkBlob = await apiService.generateSdk(trimmedUrl);
       
       // Download the SDK as a zip file
       downloadFile(sdkBlob, 'sdk.zip');
       setCurrentStep('completed');
       
     } catch (err) {
-      setError(err.message || err.detail || JSON.stringify(err));
+      setError(err.message || err.detail?.[0]?.msg || JSON.stringify(err));
       setCurrentStep('idle');
     } finally {
       setLoading(false);
@@ -154,18 +191,22 @@ function App() {
               <h3>URL Input</h3>
               <div className="input-with-button">
                 <input
-                  id="url-input"
                   type="text"
                   value={url}
-                  onChange={(e) => setUrl(e.target.value)}
+                  onChange={(e) => handleUrlChange(e.target.value)}
                   className="url-input"
                   placeholder="https://api.example.com/docs"
                   disabled={loading}
-                  onKeyPress={(e) => e.key === 'Enter' && !loading && generateSDK()}
+                  onKeyPress={(e) => e.key === 'Enter' && !loading && !urlError && generateSDK()}
                 />
+                {urlError && (
+                  <div className="url-error">
+                    {urlError}
+                  </div>
+                )}
                 <button
                   onClick={generateSDK}
-                  disabled={loading || !url.trim()}
+                  disabled={loading || !url.trim() || !isValidUrl(url.trim()) || urlError}
                   className="btn btn-primary"
                 >
                   {loading ? (
@@ -255,7 +296,7 @@ function App() {
                             await apiService.deleteGeneration(generation.id);
                             loadHistory();
                           } catch (err) {
-                            setError(err.message || err.detail || JSON.stringify(err));
+                            setError(err.message || err.detail?.[0]?.msg || JSON.stringify(err));
                           }
                         }}
                         disabled={loading}
