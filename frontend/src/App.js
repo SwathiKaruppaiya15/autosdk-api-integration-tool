@@ -68,7 +68,7 @@ function App() {
       const historyData = await apiService.getHistory();
       setHistory(historyData);
     } catch (err) {
-      setError(formatError(err));
+      setError(err.detail || err.message || JSON.stringify(err));
     }
   };
 
@@ -78,23 +78,26 @@ function App() {
       resetState();
       setCurrentStep('generating');
       
-      const generateData = await apiService.generateSdk(
-        generation.api_schema, 
-        generation.language, 
-        generation.url
-      );
+      let generateData;
+      if (generation.url) {
+        // Use URL-based regeneration
+        generateData = await apiService.generateSdk(generation.url);
+      } else {
+        // For history items without URL, we can't regenerate without the original file
+        throw new Error('Cannot regenerate: original file not available');
+      }
       
       setGeneratedCode(generateData.code || '');
-      setLastSchema(generation.api_schema);
+      setLastSchema(generateData.schema || null);
       setLastGenerationId(generateData.id);
-      setLanguage(generation.language);
+      setLanguage(generateData.language || generation.language);
       setCurrentStep('completed');
       
       // Reload history to get latest
       loadHistory();
       
     } catch (err) {
-      setError(formatError(err));
+      setError(err.detail || err.message || JSON.stringify(err));
       setCurrentStep('idle');
     } finally {
       setLoading(false);
@@ -113,7 +116,7 @@ function App() {
       setTestResults(results);
       setShowTester(true);
     } catch (err) {
-      setError(formatError(err));
+      setError(err.detail || err.message || JSON.stringify(err));
     } finally {
       setLoading(false);
     }
@@ -132,7 +135,7 @@ function App() {
       if (openapiFile) {
         // Use OpenAPI file upload with FormData
         setCurrentStep('extracting');
-        const generateData = await apiService.generateSdk(null, language, null, openapiFile);
+        const generateData = await apiService.generateSdk(null, openapiFile);
         
         setGeneratedCode(generateData.code || '');
         setLastSchema(generateData.schema || null); // Store schema if returned
@@ -143,7 +146,7 @@ function App() {
       } else {
         // Use URL-based generation
         setCurrentStep('generating');
-        const generateData = await apiService.generateSdk(null, language, url.trim());
+        const generateData = await apiService.generateSdk(url.trim());
         
         setGeneratedCode(generateData.code || '');
         setLastSchema(generateData.schema || null); // Store schema if returned
@@ -156,7 +159,7 @@ function App() {
       loadHistory();
 
     } catch (err) {
-      setError(formatError(err));
+      setError(err.detail || err.message || JSON.stringify(err));
       setCurrentStep('idle');
     } finally {
       setLoading(false);
@@ -188,7 +191,7 @@ function App() {
         setError('Schema not available for download. Please regenerate the SDK.');
       }
     } catch (err) {
-      setError(formatError(err));
+      setError(err.detail || err.message || JSON.stringify(err));
     }
   };
 

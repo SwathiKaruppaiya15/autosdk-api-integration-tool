@@ -99,7 +99,7 @@ export const apiService = {
     }
   },
 
-  async generateSdk(schema, language = 'python', url = null, file = null) {
+  async generateSdk(url = null, file = null) {
     try {
       // If file is provided, use FormData for file upload
       if (file) {
@@ -125,9 +125,7 @@ export const apiService = {
           headers: {
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({ 
-            url: url
-          }),
+          body: JSON.stringify({ url }),
         });
 
         if (!response.ok) {
@@ -137,23 +135,7 @@ export const apiService = {
         return handleResponse(response);
       }
       
-      // Otherwise, send schema for schema-based generation
-      const response = await fetch(`${API_BASE_URL}/generate-sdk`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ 
-          api_schema: schema,
-          language: language
-        }),
-      });
-
-      if (!response.ok) {
-        await handleApiError(response);
-      }
-
-      return handleResponse(response);
+      throw new Error('Either URL or file must be provided');
     } catch (error) {
       handleNetworkError(error);
     }
