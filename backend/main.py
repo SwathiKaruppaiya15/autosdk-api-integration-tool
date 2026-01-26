@@ -13,17 +13,16 @@ from routes.tester import router as tester_router
 
 app = FastAPI()
 
+from fastapi.middleware.cors import CORSMiddleware
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "https://autodsk-api-integration-tool.vercel.app",
-        "https://autodsk-api-integration-tool-3py7vzz8m.vercel.app"
-    ],
+    allow_origins=["*"],   # temporarily allow all
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
 
 
 
