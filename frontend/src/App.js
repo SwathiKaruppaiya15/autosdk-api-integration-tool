@@ -20,6 +20,11 @@ function App() {
   const [confidenceThreshold, setConfidenceThreshold] = useState(0.5);
   const [openapiFile, setOpenapiFile] = useState(null);
 
+  React.useEffect(() => {
+    fetch('https://autosdk-backend.onrender.com/history')
+      .catch(() => {});
+  }, []);
+
   const resetState = () => {
     setError('');
     setGeneratedCode('');
@@ -437,6 +442,11 @@ function App() {
 
           {generatedCode && (
             <div className="results">
+              {lastGenerationId && (
+                <p className="generation-id">
+                  Generation ID: {lastGenerationId}
+                </p>
+              )}
               <div className="result-header">
                 <div className="result-title">Generated {language.charAt(0).toUpperCase() + language.slice(1)} SDK</div>
                 <div className="result-actions">
