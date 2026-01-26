@@ -1,4 +1,54 @@
-const API_BASE_URL = 'https://autosdk-backend.onrender.com';
+const API_BASE_URL = 'http://127.0.0.1:8000';
+
+const handleApiError = async (response) => {
+  let errorMessage = `Request failed with status ${response.status}`;
+  
+  try {
+    const errorData = await response.json();
+    
+    // Handle { success, data, error } pattern
+    if (errorData.success === false && errorData.error) {
+      errorMessage = typeof errorData.error === "string" 
+        ? errorData.error 
+        : JSON.stringify(errorData.error);
+    } else if (errorData.detail) {
+      errorMessage = errorData.detail;
+    } else if (errorData.message) {
+      errorMessage = errorData.message;
+    } else if (errorData.error) {
+      errorMessage = typeof errorData.error === "string" 
+        ? errorData.error 
+        : JSON.stringify(errorData.error);
+    } else if (errorData.errors) {
+      if (Array.isArray(errorData.errors) && errorData.errors[0]) {
+        errorMessage = errorData.errors[0];
+      } else if (typeof errorData.errors === 'object') {
+        const firstField = Object.keys(errorData.errors)[0];
+        if (firstField && errorData.errors[firstField]) {
+          const fieldError = errorData.errors[firstField];
+          errorMessage = Array.isArray(fieldError) 
+            ? `${firstField}: ${fieldError[0]}`
+            : `${firstField}: ${fieldError}`;
+        }
+      }
+    }
+  } catch (parseError) {
+    errorMessage = response.statusText || errorMessage;
+  }
+  
+  throw new Error(errorMessage);
+};
+
+const handleResponse = async (response) => {
+  const data = await response.json();
+  
+  // Handle { success, data, error } pattern for successful responses
+  if (data.success === false && data.error) {
+    throw new Error(typeof data.error === "string" ? data.error : JSON.stringify(data.error));
+  }
+  
+  return data;
+};
 
 export const apiService = {
   async ingest(url) {
@@ -11,43 +61,10 @@ export const apiService = {
     });
 
     if (!response.ok) {
-      let errorMessage = `Request failed with status ${response.status}`;
-      
-      try {
-        const errorData = await response.json();
-        
-        // Handle different error response formats
-        if (errorData.detail) {
-          errorMessage = errorData.detail;
-        } else if (errorData.message) {
-          errorMessage = errorData.message;
-        } else if (errorData.error) {
-          errorMessage = typeof errorData.error === 'string' 
-            ? errorData.error 
-            : JSON.stringify(errorData.error);
-        } else if (errorData.errors) {
-          // Handle validation errors
-          if (Array.isArray(errorData.errors) && errorData.errors[0]) {
-            errorMessage = errorData.errors[0];
-          } else if (typeof errorData.errors === 'object') {
-            const firstField = Object.keys(errorData.errors)[0];
-            if (firstField && errorData.errors[firstField]) {
-              const fieldError = errorData.errors[firstField];
-              errorMessage = Array.isArray(fieldError) 
-                ? `${firstField}: ${fieldError[0]}`
-                : `${firstField}: ${fieldError}`;
-            }
-          }
-        }
-      } catch (parseError) {
-        // If JSON parsing fails, use status text
-        errorMessage = response.statusText || errorMessage;
-      }
-      
-      throw new Error(errorMessage);
+      await handleApiError(response);
     }
 
-    return response.json();
+    return handleResponse(response);
   },
 
   async extract(cleanText) {
@@ -60,46 +77,33 @@ export const apiService = {
     });
 
     if (!response.ok) {
-      let errorMessage = `Request failed with status ${response.status}`;
-      
-      try {
-        const errorData = await response.json();
-        
-        // Handle different error response formats
-        if (errorData.detail) {
-          errorMessage = errorData.detail;
-        } else if (errorData.message) {
-          errorMessage = errorData.message;
-        } else if (errorData.error) {
-          errorMessage = typeof errorData.error === 'string' 
-            ? errorData.error 
-            : JSON.stringify(errorData.error);
-        } else if (errorData.errors) {
-          // Handle validation errors
-          if (Array.isArray(errorData.errors) && errorData.errors[0]) {
-            errorMessage = errorData.errors[0];
-          } else if (typeof errorData.errors === 'object') {
-            const firstField = Object.keys(errorData.errors)[0];
-            if (firstField && errorData.errors[firstField]) {
-              const fieldError = errorData.errors[firstField];
-              errorMessage = Array.isArray(fieldError) 
-                ? `${firstField}: ${fieldError[0]}`
-                : `${firstField}: ${fieldError}`;
-            }
-          }
-        }
-      } catch (parseError) {
-        // If JSON parsing fails, use status text
-        errorMessage = response.statusText || errorMessage;
-      }
-      
-      throw new Error(errorMessage);
+      await handleApiError(response);
     }
 
-    return response.json();
+    return handleResponse(response);
   },
 
   async generateSdk(schema, language = 'python', url = null) {
+    // If URL is provided, send only URL for URL-based generation
+    if (url) {
+      const response = await fetch(`${API_BASE_URL}/generate-sdk`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ 
+          url: url
+        }),
+      });
+
+      if (!response.ok) {
+        await handleApiError(response);
+      }
+
+      return handleResponse(response);
+    }
+    
+    // Otherwise, send schema for schema-based generation
     const response = await fetch(`${API_BASE_URL}/generate-sdk`, {
       method: 'POST',
       headers: {
@@ -107,49 +111,15 @@ export const apiService = {
       },
       body: JSON.stringify({ 
         api_schema: schema,
-        language: language,
-        url: url
+        language: language
       }),
     });
 
     if (!response.ok) {
-      let errorMessage = `Request failed with status ${response.status}`;
-      
-      try {
-        const errorData = await response.json();
-        
-        // Handle different error response formats
-        if (errorData.detail) {
-          errorMessage = errorData.detail;
-        } else if (errorData.message) {
-          errorMessage = errorData.message;
-        } else if (errorData.error) {
-          errorMessage = typeof errorData.error === 'string' 
-            ? errorData.error 
-            : JSON.stringify(errorData.error);
-        } else if (errorData.errors) {
-          // Handle validation errors
-          if (Array.isArray(errorData.errors) && errorData.errors[0]) {
-            errorMessage = errorData.errors[0];
-          } else if (typeof errorData.errors === 'object') {
-            const firstField = Object.keys(errorData.errors)[0];
-            if (firstField && errorData.errors[firstField]) {
-              const fieldError = errorData.errors[firstField];
-              errorMessage = Array.isArray(fieldError) 
-                ? `${firstField}: ${fieldError[0]}`
-                : `${firstField}: ${fieldError}`;
-            }
-          }
-        }
-      } catch (parseError) {
-        // If JSON parsing fails, use status text
-        errorMessage = response.statusText || errorMessage;
-      }
-      
-      throw new Error(errorMessage);
+      await handleApiError(response);
     }
 
-    return response.json();
+    return handleResponse(response);
   },
 
   async downloadSdk(schema, language = 'python') {
@@ -165,128 +135,42 @@ export const apiService = {
     });
 
     if (!response.ok) {
-      let errorMessage = `Request failed with status ${response.status}`;
-      
-      try {
-        const errorData = await response.json();
-        
-        // Handle different error response formats
-        if (errorData.detail) {
-          errorMessage = errorData.detail;
-        } else if (errorData.message) {
-          errorMessage = errorData.message;
-        } else if (errorData.error) {
-          errorMessage = typeof errorData.error === 'string' 
-            ? errorData.error 
-            : JSON.stringify(errorData.error);
-        } else if (errorData.errors) {
-          // Handle validation errors
-          if (Array.isArray(errorData.errors) && errorData.errors[0]) {
-            errorMessage = errorData.errors[0];
-          } else if (typeof errorData.errors === 'object') {
-            const firstField = Object.keys(errorData.errors)[0];
-            if (firstField && errorData.errors[firstField]) {
-              const fieldError = errorData.errors[firstField];
-              errorMessage = Array.isArray(fieldError) 
-                ? `${firstField}: ${fieldError[0]}`
-                : `${firstField}: ${fieldError}`;
-            }
-          }
-        }
-      } catch (parseError) {
-        // If JSON parsing fails, use status text
-        errorMessage = response.statusText || errorMessage;
-      }
-      
-      throw new Error(errorMessage);
+      await handleApiError(response);
     }
 
-    // Return the blob directly - let the caller handle the download
     return response.blob();
   },
 
   async getHistory(limit = 20) {
-    const response = await fetch(`${API_BASE_URL}/history?limit=${limit}`, {
-      method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-    });
-
+    const response = await fetch(`${API_BASE_URL}/history?limit=${limit}`);
+    
     if (!response.ok) {
-      let errorMessage = `Request failed with status ${response.status}`;
-      
-      try {
-        const errorData = await response.json();
-        if (errorData.detail) {
-          errorMessage = errorData.detail;
-        } else if (errorData.message) {
-          errorMessage = errorData.message;
-        }
-      } catch (parseError) {
-        errorMessage = response.statusText || errorMessage;
-      }
-      
-      throw new Error(errorMessage);
+      await handleApiError(response);
     }
 
-    return response.json();
+    return handleResponse(response);
   },
 
   async getGeneration(generationId) {
-    const response = await fetch(`${API_BASE_URL}/history/${generationId}`, {
-      method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-    });
-
+    const response = await fetch(`${API_BASE_URL}/history/${generationId}`);
+    
     if (!response.ok) {
-      let errorMessage = `Request failed with status ${response.status}`;
-      
-      try {
-        const errorData = await response.json();
-        if (errorData.detail) {
-          errorMessage = errorData.detail;
-        } else if (errorData.message) {
-          errorMessage = errorData.message;
-        }
-      } catch (parseError) {
-        errorMessage = response.statusText || errorMessage;
-      }
-      
-      throw new Error(errorMessage);
+      await handleApiError(response);
     }
 
-    return response.json();
+    return handleResponse(response);
   },
 
   async deleteGeneration(generationId) {
     const response = await fetch(`${API_BASE_URL}/history/${generationId}`, {
       method: 'DELETE',
-      headers: {
-        'Content-Type': 'application/json',
-      },
     });
-
+    
     if (!response.ok) {
-      let errorMessage = `Request failed with status ${response.status}`;
-      
-      try {
-        const errorData = await response.json();
-        if (errorData.detail) {
-          errorMessage = errorData.detail;
-        } else if (errorData.message) {
-          errorMessage = errorData.message;
-        }
-      } catch (parseError) {
-        errorMessage = response.statusText || errorMessage;
-      }
-      
-      throw new Error(errorMessage);
+      await handleApiError(response);
     }
 
-    return response.json();
+    return handleResponse(response);
   },
 
   async uploadOpenAPI(file) {
@@ -299,23 +183,10 @@ export const apiService = {
     });
 
     if (!response.ok) {
-      let errorMessage = `Request failed with status ${response.status}`;
-      
-      try {
-        const errorData = await response.json();
-        if (errorData.detail) {
-          errorMessage = errorData.detail;
-        } else if (errorData.message) {
-          errorMessage = errorData.message;
-        }
-      } catch (parseError) {
-        errorMessage = response.statusText || errorMessage;
-      }
-      
-      throw new Error(errorMessage);
+      await handleApiError(response);
     }
 
-    return response.json();
+    return handleResponse(response);
   },
 
   async testEndpoint(request) {
@@ -328,23 +199,10 @@ export const apiService = {
     });
 
     if (!response.ok) {
-      let errorMessage = `Request failed with status ${response.status}`;
-      
-      try {
-        const errorData = await response.json();
-        if (errorData.detail) {
-          errorMessage = errorData.detail;
-        } else if (errorData.message) {
-          errorMessage = errorData.message;
-        }
-      } catch (parseError) {
-        errorMessage = response.statusText || errorMessage;
-      }
-      
-      throw new Error(errorMessage);
+      await handleApiError(response);
     }
 
-    return response.json();
+    return handleResponse(response);
   },
 
   async testSchema(apiSchema, auth = null) {
@@ -360,23 +218,10 @@ export const apiService = {
     });
 
     if (!response.ok) {
-      let errorMessage = `Request failed with status ${response.status}`;
-      
-      try {
-        const errorData = await response.json();
-        if (errorData.detail) {
-          errorMessage = errorData.detail;
-        } else if (errorData.message) {
-          errorMessage = errorData.message;
-        }
-      } catch (parseError) {
-        errorMessage = response.statusText || errorMessage;
-      }
-      
-      throw new Error(errorMessage);
+      await handleApiError(response);
     }
 
-    return response.json();
+    return handleResponse(response);
   }
 };
 

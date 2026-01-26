@@ -38,18 +38,31 @@ export const downloadFile = (blob, filename) => {
 export const formatError = (err) => {
   if (!err) return "Unknown error";
 
+  // Handle { success, data, error } pattern
+  if (err.success === false && err.error) {
+    return typeof err.error === "string" ? err.error : JSON.stringify(err.error);
+  }
+
+  // Handle direct error object with detail/message
+  if (err.detail) return err.detail;
+  if (err.message) return err.message;
+
   // Axios / fetch JSON error
   if (err.response?.data) {
-    if (typeof err.response.data === "string") {
-      return err.response.data;
+    const data = err.response.data;
+    
+    // Handle { success, data, error } pattern in response data
+    if (data.success === false && data.error) {
+      return typeof data.error === "string" ? data.error : JSON.stringify(data.error);
     }
-    if (err.response.data.error) {
-      return err.response.data.error;
+    
+    if (typeof data === "string") {
+      return data;
     }
-    if (err.response.data.message) {
-      return err.response.data.message;
-    }
-    return JSON.stringify(err.response.data);
+    if (data.detail) return data.detail;
+    if (data.error) return typeof data.error === "string" ? data.error : JSON.stringify(data.error);
+    if (data.message) return data.message;
+    return JSON.stringify(data);
   }
 
   // Normal JS Error

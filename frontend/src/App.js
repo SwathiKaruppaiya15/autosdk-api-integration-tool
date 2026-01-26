@@ -101,39 +101,6 @@ function App() {
     }
   };
 
-  const handleOpenAPIUpload = async () => {
-    if (!openapiFile) {
-      setError('Please select an OpenAPI file');
-      return;
-    }
-
-    setLoading(true);
-    resetState();
-    setCurrentStep('extracting');
-
-    try {
-      const openapiData = await apiService.uploadOpenAPI(openapiFile);
-      const schema = openapiData.schema;
-      
-      setCurrentStep('generating');
-      const generateData = await apiService.generateSdk(schema, language);
-      
-      setGeneratedCode(generateData.code || '');
-      setLastSchema(schema);
-      setLastGenerationId(generateData.id);
-      setCurrentStep('completed');
-      
-      // Reload history
-      loadHistory();
-      
-    } catch (err) {
-      setError(formatError(err));
-      setCurrentStep('idle');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const testAPI = async () => {
     if (!lastSchema) {
       setError('Please generate an SDK first before testing');
@@ -162,37 +129,46 @@ function App() {
     resetState();
 
     try {
-      let schema;
-      
       if (openapiFile) {
-        // Use OpenAPI file
+        // Use OpenAPI file upload with FormData
         setCurrentStep('extracting');
-        const openapiData = await apiService.uploadOpenAPI(openapiFile);
-        schema = openapiData.schema;
-      } else {
-        // Use URL scraping
-        // Step 1: Ingest
-        setCurrentStep('ingesting');
-        const ingestData = await apiService.ingest(url.trim());
+        const formData = new FormData();
+        formData.append('file', openapiFile);
         
-        if (!ingestData.text) {
-          throw new Error('No content could be extracted from the provided URL');
+        const response = await fetch('http://127.0.0.1:8000/generate-sdk', {
+          method: 'POST',
+          body: formData,
+        });
+
+        if (!response.ok) {
+          const errorData = await response.json();
+          throw new Error(errorData.detail || errorData.message || JSON.stringify(errorData));
         }
 
-        // Step 2: Extract
-        setCurrentStep('extracting');
-        const extractData = await apiService.extract(ingestData.text);
-        schema = extractData;
+        const generateData = await response.json();
+        
+        // Handle { success, data, error } pattern
+        if (generateData.success === false && generateData.error) {
+          throw new Error(typeof generateData.error === "string" ? generateData.error : JSON.stringify(generateData.error));
+        }
+        
+        setGeneratedCode(generateData.code || '');
+        setLastSchema(generateData.schema || null); // Store schema if returned
+        setLastGenerationId(generateData.id);
+        setLanguage(generateData.language || language);
+        setCurrentStep('completed');
+        
+      } else {
+        // Use URL-based generation
+        setCurrentStep('generating');
+        const generateData = await apiService.generateSdk(null, language, url.trim());
+        
+        setGeneratedCode(generateData.code || '');
+        setLastSchema(generateData.schema || null); // Store schema if returned
+        setLastGenerationId(generateData.id);
+        setLanguage(generateData.language || language);
+        setCurrentStep('completed');
       }
-
-      // Step 3: Generate
-      setCurrentStep('generating');
-      const generateData = await apiService.generateSdk(schema, language, url);
-      
-      setGeneratedCode(generateData.code || '');
-      setLastSchema(schema);
-      setLastGenerationId(generateData.id);
-      setCurrentStep('completed');
       
       // Reload history
       loadHistory();
@@ -216,14 +192,19 @@ function App() {
   };
 
   const downloadSDK = async () => {
-    if (!lastSchema) {
+    if (!lastSchema && !lastGenerationId) {
       setError('Please generate an SDK first before downloading');
       return;
     }
 
     try {
-      const blob = await apiService.downloadSdk(lastSchema, language);
-      downloadFile(blob, `sdk_${language}_package.zip`);
+      if (lastSchema) {
+        // Use stored schema for download
+        const blob = await apiService.downloadSdk(lastSchema, language);
+        downloadFile(blob, `sdk_${language}_package.zip`);
+      } else {
+        setError('Schema not available for download. Please regenerate the SDK.');
+      }
     } catch (err) {
       setError(formatError(err));
     }
@@ -320,13 +301,9 @@ function App() {
                   className="file-input"
                 />
                 {openapiFile && (
-                  <button
-                    onClick={handleOpenAPIUpload}
-                    disabled={loading}
-                    className="btn btn-primary"
-                  >
-                    Upload & Generate
-                  </button>
+                  <div className="file-selected">
+                    Selected: {openapiFile.name}
+                  </div>
                 )}
               </div>
             </div>
@@ -565,7 +542,7 @@ function App() {
                       </div>
                     ) : (
                       <div className="error-data">
-                        <p>{endpoint.result.error}</p>
+                        <p>{formatError(endpoint.result.error)}</p>
                       </div>
                     )}
                   </div>
