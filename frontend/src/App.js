@@ -132,25 +132,7 @@ function App() {
       if (openapiFile) {
         // Use OpenAPI file upload with FormData
         setCurrentStep('extracting');
-        const formData = new FormData();
-        formData.append('file', openapiFile);
-        
-        const response = await fetch('http://127.0.0.1:8000/generate-sdk', {
-          method: 'POST',
-          body: formData,
-        });
-
-        if (!response.ok) {
-          const errorData = await response.json();
-          throw new Error(errorData.detail || errorData.message || JSON.stringify(errorData));
-        }
-
-        const generateData = await response.json();
-        
-        // Handle { success, data, error } pattern
-        if (generateData.success === false && generateData.error) {
-          throw new Error(typeof generateData.error === "string" ? generateData.error : JSON.stringify(generateData.error));
-        }
+        const generateData = await apiService.generateSdk(null, language, null, openapiFile);
         
         setGeneratedCode(generateData.code || '');
         setLastSchema(generateData.schema || null); // Store schema if returned

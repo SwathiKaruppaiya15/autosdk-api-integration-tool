@@ -83,7 +83,24 @@ export const apiService = {
     return handleResponse(response);
   },
 
-  async generateSdk(schema, language = 'python', url = null) {
+  async generateSdk(schema, language = 'python', url = null, file = null) {
+    // If file is provided, use FormData for file upload
+    if (file) {
+      const formData = new FormData();
+      formData.append('file', file);
+      
+      const response = await fetch(`${API_BASE_URL}/generate-sdk`, {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (!response.ok) {
+        await handleApiError(response);
+      }
+
+      return handleResponse(response);
+    }
+    
     // If URL is provided, send only URL for URL-based generation
     if (url) {
       const response = await fetch(`${API_BASE_URL}/generate-sdk`, {
