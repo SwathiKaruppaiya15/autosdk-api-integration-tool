@@ -105,7 +105,7 @@ export const apiService = {
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ url }),
+      body: JSON.stringify({ api_url: url }),
     });
 
     if (!response.ok) {
@@ -119,6 +119,7 @@ export const apiService = {
       handleNetworkError(error);
     }
   },
+
 
 
   async downloadSdk(schema, language = 'python') {
