@@ -248,8 +248,19 @@ input[type="text"]:disabled {
 }
 
 .btn-secondary:hover:not(:disabled) {
-  background-color: var(--bg-tertiary);
-  border-color: var(--accent-secondary);
+  background-color: var(--accent-light);
+  color: var(--text-primary);
+}
+
+.btn-danger {
+  background-color: var(--error-bg);
+  color: var(--error-text);
+  border: 1px solid var(--border-error);
+}
+
+.btn-danger:hover:not(:disabled) {
+  background-color: var(--error-text);
+  color: white;
 }
 
 .btn:disabled {
@@ -325,7 +336,7 @@ select:focus {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: var(--spacing-md) 0;
+  padding: var(--spacing-md);
   border-bottom: 1px solid var(--border);
 }
 
@@ -333,9 +344,52 @@ select:focus {
   border-bottom: none;
 }
 
+.history-info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  flex: 1;
+}
+
+.history-language {
+  font-weight: 600;
+  color: var(--text-primary);
+  text-transform: capitalize;
+}
+
+.history-url {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  color: var(--text-secondary);
+  word-break: break-all;
+}
+
+.history-actions {
+  display: flex;
+  gap: var(--spacing-sm);
+  flex-shrink: 0;
+}
+
 .history-item span {
   color: var(--text-secondary);
   font-size: 14px;
+}
+
+/* Responsive design for history */
+@media (max-width: 768px) {
+  .history-item {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--spacing-md);
+  }
+  
+  .history-actions {
+    justify-content: stretch;
+  }
+  
+  .history-actions .btn {
+    flex: 1;
+  }
 }
 
 /* Generated Code Section */

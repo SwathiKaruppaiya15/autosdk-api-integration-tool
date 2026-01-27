@@ -156,6 +156,16 @@ function App() {
     }
   };
 
+  const deleteHistoryItem = async (generationId) => {
+    try {
+      await apiService.deleteGeneration(generationId);
+      // Refresh history after deletion
+      loadHistory();
+    } catch (err) {
+      setError(err.message || 'Failed to delete history item');
+    }
+  };
+
   const handleCopyCode = async () => {
     try {
       await navigator.clipboard.writeText(generatedCode);
@@ -381,14 +391,24 @@ function App() {
             ) : (
               history.map((gen) => (
                 <div key={gen.id} className="history-item">
-                  <span>{gen.language}</span>
-                  <span>{gen.url}</span>
-                  <button 
-                    onClick={() => regenerateSDK(gen)}
-                    className="btn btn-secondary"
-                  >
-                    Regenerate
-                  </button>
+                  <div className="history-info">
+                    <span className="history-language">{gen.language}</span>
+                    <span className="history-url">{gen.url}</span>
+                  </div>
+                  <div className="history-actions">
+                    <button 
+                      onClick={() => regenerateSDK(gen)}
+                      className="btn btn-secondary"
+                    >
+                      Regenerate
+                    </button>
+                    <button 
+                      onClick={() => deleteHistoryItem(gen.id)}
+                      className="btn btn-danger"
+                    >
+                      Delete
+                    </button>
+                  </div>
                 </div>
               ))
             )}
