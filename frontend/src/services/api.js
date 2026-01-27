@@ -98,66 +98,66 @@ export const apiService = {
       handleNetworkError(error);
     }
   },
+
   async generateSdk(url) {
-  try {
-    const response = await fetch(`${API_BASE_URL}/generate-sdk`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ api_url: url }),
-    });
-
-    if (!response.ok) {
-      await handleApiError(response);
-    }
-
-    // THIS IS THE FIX
-    return await response.blob();
-
-    } catch (error) {
-      handleNetworkError(error);
-    }
-  },
-
-
-
-  async downloadSdk(schema, language = 'python') {
     try {
-      const response = await fetch(`${API_BASE_URL}/download-sdk`, {
+      const response = await fetch(`${API_BASE_URL}/generate-sdk`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ 
-          api_schema: schema,
-          language: language
-        }),
+        body: JSON.stringify({ api_url: url }), // or { url } based on backend
       });
 
       if (!response.ok) {
         await handleApiError(response);
       }
 
-      return response.blob();
+      // MUST be JSON
+      return await response.json();
+
     } catch (error) {
       handleNetworkError(error);
     }
   },
 
-  async getHistory(limit = 20) {
-    try {
-      const response = await fetch(`${API_BASE_URL}/history?limit=${limit}`);
-      
-      if (!response.ok) {
-        await handleApiError(response);
+
+    async downloadSdk(schema, language = 'python') {
+      try {
+        const response = await fetch(`${API_BASE_URL}/download-sdk`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ 
+            api_schema: schema,
+            language: language
+          }),
+        });
+
+        if (!response.ok) {
+          await handleApiError(response);
+        }
+
+        return response.blob();
+      } catch (error) {
+        handleNetworkError(error);
       }
+    },
 
-      return handleResponse(response);
-    } catch (error) {
-      handleNetworkError(error);
-    }
-  },
+    async getHistory(limit = 20) {
+      try {
+        const response = await fetch(`${API_BASE_URL}/history?limit=${limit}`);
+        
+        if (!response.ok) {
+          await handleApiError(response);
+        }
+
+        return handleResponse(response);
+      } catch (error) {
+        handleNetworkError(error);
+      }
+    },
 
   async getGeneration(generationId) {
     try {

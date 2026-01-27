@@ -71,24 +71,17 @@ function App() {
       setLoading(true);
       resetState();
       setCurrentStep('generating');
-      
-      let sdkBlob;
-      if (generation.url) {
-        // Validate the URL before using it
-        if (!isValidUrl(generation.url)) {
-          throw new Error('Invalid URL in history item');
-        }
-        // Use URL-based regeneration
-        sdkBlob = await apiService.generateSdk(generation.url);
-      } else {
-        // For history items without URL, we can't regenerate without the original file
-        throw new Error('Cannot regenerate: original URL not available');
+        
+      if (!generation.url || !isValidUrl(generation.url)) {
+        throw new Error('Invalid URL in history item');
       }
-      
-      // Download the SDK as a zip file
-      downloadFile(sdkBlob, 'sdk.zip');
+
+      const schema = await apiService.generateSdk(generation.url);
+      const zipBlob = await apiService.downloadSdk(schema, language);
+
+      downloadFile(zipBlob, 'sdk.zip');
       setCurrentStep('completed');
-      
+        
     } catch (err) {
       setError(
         typeof err === 'string'
@@ -99,12 +92,12 @@ function App() {
           ? err.detail
           : JSON.stringify(err)
       );
-
       setCurrentStep('idle');
     } finally {
       setLoading(false);
     }
   };
+
 
   const isValidUrl = (urlString) => {
     try {
@@ -133,12 +126,12 @@ function App() {
 
   const generateSDK = async () => {
     const trimmedUrl = url.trim();
-    
+      
     if (!trimmedUrl) {
       setError('Please enter a valid API documentation URL');
       return;
     }
-    
+      
     if (!isValidUrl(trimmedUrl)) {
       setError('Please enter a valid URL (e.g., https://api.example.com/docs)');
       return;
@@ -148,24 +141,29 @@ function App() {
     resetState();
 
     try {
-      // Use URL-based generation only
       setCurrentStep('generating');
-      const sdkBlob = await apiService.generateSdk(trimmedUrl);
-      
-      // Download the SDK as a zip file
-      downloadFile(sdkBlob, 'sdk.zip');
+
+      // STEP 1: get schema (JSON)
+      const schema = await apiService.generateSdk(trimmedUrl);
+
+      // STEP 2: get zip (BLOB)
+      const zipBlob = await apiService.downloadSdk(schema, language);
+
+      // STEP 3: download
+      downloadFile(zipBlob, 'sdk.zip');
+
       setCurrentStep('completed');
-      
+        
     } catch (err) {
       setError(
-          typeof err === 'string'
-            ? err
-            : err?.message
-            ? err.message
-            : err?.detail
-            ? err.detail
-            : JSON.stringify(err)
-        );
+        typeof err === 'string'
+          ? err
+          : err?.message
+          ? err.message
+          : err?.detail
+          ? err.detail
+          : JSON.stringify(err)
+      );
       setCurrentStep('idle');
     } finally {
       setLoading(false);
