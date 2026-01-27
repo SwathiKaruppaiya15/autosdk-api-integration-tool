@@ -44,7 +44,9 @@ const handleNetworkError = (error) => {
   if (error.name === 'TypeError' && error.message.includes('fetch')) {
     throw new Error("Backend unreachable");
   }
-  throw error;
+  throw new Error(
+    error.response?.data?.detail || error.message
+  );
 };
 
 const handleResponse = async (response) => {
@@ -106,7 +108,10 @@ export const apiService = {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ api_url: url }), // or { url } based on backend
+        body: JSON.stringify({
+          url: url,
+          language: "python"
+      }), // or { url } based on backend
       });
 
       if (!response.ok) {
