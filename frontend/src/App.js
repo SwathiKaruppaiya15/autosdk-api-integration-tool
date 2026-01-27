@@ -53,7 +53,16 @@ function App() {
       const historyData = await apiService.getHistory();
       setHistory(historyData);
     } catch (err) {
-      setError(err.message || err.detail?.[0]?.msg || JSON.stringify(err));
+      setError(
+          typeof err === 'string'
+            ? err
+            : err?.message
+            ? err.message
+            : err?.detail
+            ? err.detail
+            : JSON.stringify(err)
+        );
+
     }
   };
 
@@ -81,7 +90,16 @@ function App() {
       setCurrentStep('completed');
       
     } catch (err) {
-      setError(err.message || err.detail?.[0]?.msg || JSON.stringify(err));
+      setError(
+        typeof err === 'string'
+          ? err
+          : err?.message
+          ? err.message
+          : err?.detail
+          ? err.detail
+          : JSON.stringify(err)
+      );
+
       setCurrentStep('idle');
     } finally {
       setLoading(false);
@@ -139,7 +157,15 @@ function App() {
       setCurrentStep('completed');
       
     } catch (err) {
-      setError(err.message || err.detail?.[0]?.msg || JSON.stringify(err));
+      setError(
+          typeof err === 'string'
+            ? err
+            : err?.message
+            ? err.message
+            : err?.detail
+            ? err.detail
+            : JSON.stringify(err)
+        );
       setCurrentStep('idle');
     } finally {
       setLoading(false);
@@ -359,3 +385,4 @@ function App() {
 }
 
 export default App;
+
